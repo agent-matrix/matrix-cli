@@ -77,6 +77,26 @@ def main(id: str = typer.Argument(..., help="Fully-qualified ID of the entity"))
     """
     Show a Hub entity as pretty JSON.
     """
-    client = client_from_config(load_config())
-    ent = client.entity(id)
+    from ..util.console import error, warn
+    from .resolution import _is_catalog_uid, _is_dns_or_conn_failure, resolve_fqid
+
+    cfg = load_config()
+    client = client_from_config(cfg)
+    try:
+        ent = client.entity(id)
+    except Exception as first:
+        if _is_dns_or_conn_failure(first):
+            error(f"could not reach the Matrix Hub at {cfg.hub_base}: {first}")
+            raise typer.Exit(2)
+        # Not an entity id as given: try it as a catalog name (no install, read-only).
+        ent = None
+        if not _is_catalog_uid(id):
+            try:
+                ent = client.entity(resolve_fqid(client, cfg, id).fqid)
+            except Exception:
+                ent = None
+        if ent is None:
+            error(f"no catalog entry for '{id}' ({first})")
+            warn(f'Find the exact id with: matrix search "{id}"')
+            raise typer.Exit(1)
     typer.echo(_to_pretty_json(ent))

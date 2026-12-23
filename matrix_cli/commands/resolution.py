@@ -1,6 +1,8 @@
 # matrix_cli/commands/resolution.py
 from __future__ import annotations
 
+import re
+
 import json
 import time
 from dataclasses import dataclass
@@ -62,7 +64,8 @@ def resolve_fqid(
         ValueError on inability to resolve.
     """
     # 0) If it's already a fully-qualified id, return early (no network).
-    if _is_fqid(raw_id):
+    #    The Hub's own ids (e.g. 'mcp.io-github-x.stdio.0123456789@1.0.0') count.
+    if _is_fqid(raw_id) or _is_catalog_uid(raw_id):
         return ResolutionResult(
             fqid=raw_id,
             source_hub=str(cfg.hub_base),
@@ -97,14 +100,14 @@ def resolve_fqid(
     items: List[Dict[str, Any]]
 
     try:
-        items = _search_untyped(client, norm_name, limit)
+        items = _search_candidates(client, want_name, norm_name, limit)
     except Exception as e:
         # Try local-dev fallback only for clear DNS/conn failures
         if _looks_like_public_hub(cfg.hub_base) and _is_dns_or_conn_failure(e):
             local_cli = _try_local_client(cfg)
             if local_cli is not None:
                 try:
-                    items = _search_untyped(local_cli, norm_name, limit)
+                    items = _search_candidates(local_cli, want_name, norm_name, limit)
                     used_local = True
                     note = "(offline) public hub unreachable; used local dev hub at http://localhost:443"
                 except Exception:
@@ -134,14 +137,24 @@ def resolve_fqid(
 
     # 5) Generate informational note if other candidates were found.
     if len(all_candidates) > 1:
-        second_best = all_candidates[1]
-        ns2, name2, _, typ2 = _parse_id_fields(second_best)
-        # Use type if available, otherwise namespace for the note.
-        alt_type = typ2 or ns2
+        _, _, _, typ1 = _parse_id_fields(best)
+        # Only mention an alternative of a different type (an older version of
+        # the same server is not ambiguous), and name it by an id that resolves.
+        second_best = next(
+            (c for c in all_candidates[1:]
+             if _normalize_slug(_parse_id_fields(c)[3] or _parse_id_fields(c)[0]) != _normalize_slug(typ1)),
+            None,
+        )
+        alt_type = None
+        if second_best is not None:
+            ns2, name2, _, typ2 = _parse_id_fields(second_best)
+            alt_type = typ2 or ns2
         if alt_type:
+            iid2 = str(second_best.get("id") or "")
+            alt_id = iid2 if (_is_catalog_uid(iid2) or (":" in iid2 and "@" in iid2)) else f"{alt_type}:{name2}"
             ambiguity_note = (
                 f"Note: Also found a '{alt_type}' version. "
-                f"To install it, run: matrix install {alt_type}:{name2}"
+                f"To install it, run: matrix install {alt_id}"
             )
             # MODIFIED: Append to the existing note instead of overwriting it.
             if note:
@@ -177,6 +190,14 @@ def resolve_fqid(
 def _is_fqid(s: str) -> bool:
     """Fully-qualified id looks like 'ns:name@version'."""
     return (":" in s) and ("@" in s)
+
+
+_CATALOG_UID = re.compile(r"^(mcp|tool|agent)\.[a-z0-9][a-z0-9._-]*@[^@\s/:]+$")
+
+
+def _is_catalog_uid(s: str) -> bool:
+    """The Hub's native entity id: '<mcp|tool|agent>.<slug>…@<version>'."""
+    return bool(_CATALOG_UID.match((s or "").strip()))
 
 
 def _split_short_id(raw: str) -> Tuple[Optional[str], str, Optional[str]]:
@@ -287,44 +308,47 @@ def _parse_id_fields(
 
 def _version_key(s: str) -> Any:
     """
-    Sort key for versions.
-    Tries packaging.version.Version; falls back to tuple-of-ints/strings.
-    (We avoid a hard dependency on packaging.)
+    Sort key for versions, always mutually comparable.
+
+    PEP 440 versions sort as (1, Version). Anything else (e.g. '0.19.1-test',
+    which real catalog entries use) sorts below them as (0, parts), where each
+    part is (0, int) or (1, str) so ints and strings never meet in a compare.
     """
     try:
-        # Optional import. If unavailable, the fallback below is used.
         from packaging.version import Version  # type: ignore
 
-        return Version(s)
+        return (1, Version(s))
     except Exception:
+        return _fallback_version_key(s)
+
+
+def _fallback_version_key(s: str) -> Any:
+    """Key used without packaging (a plain user install) or for non-PEP 440 versions."""
+    if True:
         parts: List[Any] = []
         chunk = ""
         for ch in s:
             if ch.isdigit():
                 if chunk and not chunk[-1].isdigit():
-                    parts.append(chunk)
+                    parts.append((1, chunk))
                     chunk = ""
                 chunk += ch
             else:
                 if chunk and chunk[-1].isdigit():
-                    parts.append(int(chunk))
+                    parts.append((0, int(chunk)))
                     chunk = ""
                 chunk += ch
         if chunk:
-            parts.append(int(chunk) if chunk.isdigit() else chunk)
-        return tuple(parts)
+            parts.append((0, int(chunk)) if chunk.isdigit() else (1, chunk))
+        return (0, tuple(parts))
 
 
 def _is_prerelease(vkey: Any) -> bool:
-    """Detect pre-release when using packaging.Version; else False."""
-    try:
-        from packaging.version import Version  # type: ignore
-
-        if isinstance(vkey, Version):
-            return bool(vkey.is_prerelease)
-        return Version(str(vkey)).is_prerelease
-    except Exception:
-        return False
+    """PEP 440 pre-releases; without packaging, anything beyond digits and dots."""
+    rank, key = vkey
+    if rank == 1:
+        return bool(key.is_prerelease)
+    return any(kind == 1 and part != "." for kind, part in key)
 
 
 def _get_all_sorted_candidates(
@@ -374,7 +398,8 @@ def _get_all_sorted_candidates(
         item = item_tuple[0]
         ns_i, _, _, typ_i = _parse_id_fields(item)
         effective_ns = want_ns or prefer_ns
-        is_preferred = (typ_i or ns_i) == effective_ns
+        # prefer_ns arrives slug-normalized ('mcp_server' -> 'mcp-server')
+        is_preferred = _normalize_slug(typ_i or ns_i) == _normalize_slug(effective_ns)
         return 0 if is_preferred else 1
 
     candidates.sort(key=type_priority_key)
@@ -387,7 +412,9 @@ def _compose_fqid(
     item: Dict[str, Any], *, default_ns: Optional[str], forced_ver: Optional[str]
 ) -> str:
     iid = item.get("id")
-    if isinstance(iid, str) and ":" in iid and "@" in iid:
+    if isinstance(iid, str) and (
+        (":" in iid and "@" in iid) or _is_catalog_uid(iid)
+    ):
         return iid
     ns_i, name_i, ver_i, _ = _parse_id_fields(item)
     ns_final = default_ns or ns_i or "mcp_server"
@@ -397,6 +424,16 @@ def _compose_fqid(
     if not ver_final:
         raise ValueError("search item missing version")
     return f"{ns_final}:{name_i}@{ver_final}"
+
+
+def _search_candidates(cli, raw_name: str, slug: str, limit: int) -> List[Dict[str, Any]]:
+    """Search with the name as typed first (catalog names look like
+    'io.github.github/github-mcp-server'), then with the hyphen slug."""
+    items = _search_untyped(cli, raw_name, limit) if raw_name else []
+    if slug and slug != raw_name:
+        seen = {str(i.get("id")) for i in items}
+        items += [i for i in _search_untyped(cli, slug, limit) if str(i.get("id")) not in seen]
+    return items
 
 
 def _search_untyped(cli, name: str, limit: int) -> List[Dict[str, Any]]:
