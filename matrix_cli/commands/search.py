@@ -200,6 +200,24 @@ def _is_dns_or_conn_failure(err: Exception) -> bool:
     return False
 
 
+EXIT_UNREACHABLE = 2  # same code `matrix connection` uses when the hub is down
+EXIT_FAILED = 1
+
+
+def _fail(what: str, err: Exception, hub_base: str) -> None:
+    """Report a failed request and exit nonzero.
+
+    A transport failure (DNS, refused, timeout) is not an empty result, so it
+    never prints "0 results" or suggests importing a catalog.
+    """
+    if _is_dns_or_conn_failure(err):
+        error(f"{what}: could not reach the Matrix Hub at {hub_base}: {err}")
+        warn("Check your network or MATRIX_HUB_BASE, then run: matrix connection")
+        raise typer.Exit(EXIT_UNREACHABLE)
+    error(f"{what}: {err}")
+    raise typer.Exit(EXIT_FAILED)
+
+
 def _stable_prioritize(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Presentational re-ordering only (no extra network requests):
@@ -331,13 +349,7 @@ def main(
                 except Exception:
                     pass  # fall through to graceful message
 
-            if json_out:
-                error(f"entity lookup failed: {e}")
-                raise typer.Exit(1)
-            warn(f"entity lookup failed: {e}")
-            info("0 results.")
-            warn("Tip: try a broader query or check your id format.")
-            return
+            _fail("entity lookup failed", e, cfg.hub_base)
 
     # Build base search params (single-call branch decisions below)
     params: Dict[str, Any] = {"q": query, "limit": int(limit)}
@@ -418,12 +430,4 @@ def main(
                 # ignore and fall through to graceful message
                 pass
 
-        if json_out:
-            error(f"search failed: {e}")
-            raise typer.Exit(1)
-        warn(f"search failed: {e}")
-        info("0 results.")
-        warn(
-            "Tip: try a broader query or run: matrix remotes ingest <remote-name> if your catalog is empty."
-        )
-        return
+        _fail("search failed", e, cfg.hub_base)
