@@ -113,3 +113,77 @@ def test_no_bogus_alternative_note_for_older_versions(cfg, tmp_path_factory):
     res2 = resolution.resolve_fqid(FakeHub(ITEMS + [tool]), fresh, NAME)
     assert res2.fqid == ITEMS[1]["id"]
     assert "matrix install tool.io-github-github-github-mcp-server.bbbbbbbbbb@1.0.0" in res2.note
+
+
+@pytest.mark.parametrize("ver,pre", [
+    ("1.2.3", False), ("v1.2.3", False), ("V2.0", False), ("1.2.3+build.7", False),
+    ("v1.2.3+sha.abc", False), ("1.2.3.post1", False), ("1.2.3-post2", False),
+    ("1.2.4-rc.1", True), ("0.19.1-test", True), ("2.0.0a1", True), ("1.0.0.dev0", True),
+])
+def test_fallback_prerelease_detection(ver, pre):
+    """Codex/Dot review on matrix-cli#5: prefixes and build metadata are not pre-releases."""
+    assert resolution._is_prerelease(resolution._fallback_version_key(ver)) is pre
+
+
+def test_fallback_sorts_prefixed_and_build_versions_like_plain_ones():
+    k = resolution._fallback_version_key
+    assert k("v1.2.3") == k("1.2.3") == k("1.2.3+build.7")
+    assert k("v1.10.0") > k("1.9.9")
+
+
+def test_resolver_without_packaging_keeps_prefixed_stable_versions(cfg, monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def no_packaging(name, *a, **k):
+        if name == "packaging" or name.startswith("packaging."):
+            raise ImportError("no packaging")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_packaging)
+    items = [item("1111111111", "v1.2.3"), item("2222222222", "1.2.2"), item("3333333333", "1.2.4-rc.1")]
+    assert resolution.resolve_fqid(FakeHub(items), cfg, NAME).fqid == items[0]["id"]
+
+
+class Unreachable(FakeHub):
+    """GET-only fixture: direct lookup 404, then the hub goes away."""
+
+    def __init__(self, items, fail_on):
+        super().__init__(items)
+        self.fail_on = fail_on
+
+    def search(self, q, limit=20, **kw):
+        if self.fail_on == "search":
+            raise ConnectionRefusedError()
+        return super().search(q, limit, **kw)
+
+    def entity(self, eid):
+        if eid == NAME:
+            raise RuntimeError("404 GET /catalog/entities failed (404)")
+        if self.fail_on == "entity":
+            raise ConnectionRefusedError()
+        return super().entity(eid)
+
+
+@pytest.mark.parametrize("fail_on", ["search", "entity"])
+def test_show_reports_unreachable_hub_during_name_fallback(monkeypatch, tmp_path, fail_on):
+    """Codex/Dot review on matrix-cli#5: a transport failure is exit 2, not 'no catalog entry'."""
+    hub = Unreachable(ITEMS, fail_on)
+    hub.home = tmp_path
+    r = _show(monkeypatch, hub, NAME)
+    assert r.exit_code == 2, r.output
+    assert "could not reach the matrix hub" in r.output.lower()
+    assert "no catalog entry" not in r.output.lower()
+
+
+def test_show_non_404_error_is_not_reported_as_missing(monkeypatch, tmp_path):
+    class Broken(FakeHub):
+        def entity(self, eid):
+            raise RuntimeError("500 GET /catalog/entities failed (500)")
+
+    hub = Broken(ITEMS)
+    hub.home = tmp_path
+    r = _show(monkeypatch, hub, NAME)
+    assert r.exit_code == 1, r.output
+    assert "no catalog entry" not in r.output.lower()
+    assert "500" in r.output

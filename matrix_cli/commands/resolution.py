@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import socket
 
 import json
 import time
@@ -322,8 +323,23 @@ def _version_key(s: str) -> Any:
         return _fallback_version_key(s)
 
 
+_STABLE_CORE = re.compile(r"\d+(?:\.\d+)*(?:[.-]?(?:post|rev|r)\.?\d*)?", re.IGNORECASE)
+
+
+def _version_core(s: str) -> str:
+    """Drop a leading 'v' and SemVer/PEP 440 build metadata ('+build.7')."""
+    core = (s or "").strip()
+    if core[:1] in ("v", "V") and core[1:2].isdigit():
+        core = core[1:]
+    return core.split("+", 1)[0]
+
+
 def _fallback_version_key(s: str) -> Any:
-    """Key used without packaging (a plain user install) or for non-PEP 440 versions."""
+    """Key used without packaging (a plain user install) or for non-PEP 440 versions.
+
+    'v1.2.3' and '1.2.3+build.7' sort and count exactly like '1.2.3'.
+    """
+    s = _version_core(s)
     if True:
         parts: List[Any] = []
         chunk = ""
@@ -348,7 +364,11 @@ def _is_prerelease(vkey: Any) -> bool:
     rank, key = vkey
     if rank == 1:
         return bool(key.is_prerelease)
-    return any(kind == 1 and part != "." for kind, part in key)
+    core = "".join(str(part) for _, part in key)
+    # Stable: digits and dots, optionally a post-release suffix ('1.2.3.post1').
+    # Anything else left after dropping 'v' and '+build' is a pre-release
+    # ('1.2.4-rc.1', '0.19.1-test', '2.0.0a1').
+    return not _STABLE_CORE.fullmatch(core)
 
 
 def _get_all_sorted_candidates(
@@ -478,6 +498,14 @@ def _looks_like_public_hub(hub_base: str) -> bool:
         return False
 
 
+# httpx / requests / urllib3 transport errors, matched by name to avoid imports.
+_TRANSPORT_ERROR_NAMES = frozenset({
+    "ConnectError", "ConnectTimeout", "ConnectionError", "NewConnectionError",
+    "NameResolutionError", "MaxRetryError", "ProxyError", "SSLError", "Timeout",
+    "ReadTimeout", "ReadError", "RemoteProtocolError", "PoolTimeout",
+})
+
+
 def _is_dns_or_conn_failure(err: Exception) -> bool:
     """
     Heuristic match for common DNS/connection failures (requests/urllib3/socket).
@@ -498,6 +526,12 @@ def _is_dns_or_conn_failure(err: Exception) -> bool:
         if cur is None or cur in seen:
             break
         seen.add(cur)
+        if isinstance(cur, (ConnectionError, TimeoutError, socket.gaierror)):
+            return True
+        if type(cur).__name__ in _TRANSPORT_ERROR_NAMES:
+            return True
+        if getattr(cur, "status_code", None) == 0:  # matrix_sdk: no HTTP response at all
+            return True
         s = (str(cur) or "").lower()
         if any(n in s for n in needles):
             return True
