@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-25
+
+Needs matrix-python-sdk 0.1.13.
+
+### Added
+
+- `matrix install` installs catalog entries from their published manifest and
+  prints the configuration to paste into an MCP client. It runs no third-party
+  code and sends nothing to the Hub.
+- `matrix mcp probe`, `mcp call`, `do` and `chat` speak Streamable HTTP (most
+  remote servers) as well as SSE, with mcp 1.x and 2.x, and accept the alias
+  of a remote server.
+
+### Fixed
+
+- `matrix install` crashed on every id the Hub returns, and reported ids with
+  capital letters as not found.
+- Remote servers keep their published URL; `/sse` was appended to all of them.
+- `matrix run` explains stdio servers, which an MCP client starts itself.
+- A failed search or request exits nonzero; it is no longer shown as 0 results.
+- When the public Hub fails, its own error is shown, not that of the local
+  development fallback.
+
 ### Added
 
 - Standardized repository governance files (SECURITY.md, CONTRIBUTING.md,

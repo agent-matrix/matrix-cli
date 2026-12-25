@@ -8,6 +8,7 @@ from typing import Any
 import typer
 
 from ..config import load_config, client_from_config
+from ..util.console import error, warn
 
 app = typer.Typer(help="Show entity details from the Hub")
 
@@ -72,11 +73,58 @@ def _to_pretty_json(obj: Any) -> str:
         return json.dumps(str(obj), indent=2)
 
 
+def _unreachable(cfg, err: Exception) -> None:
+    error(f"could not reach the Matrix Hub at {cfg.hub_base}: {err}")
+    raise typer.Exit(2)
+
+
+def _missing(id: str, err: Exception) -> None:
+    error(f"no catalog entry for '{id}' ({err})")
+    warn(f'Find the exact id with: matrix search "{id}"')
+    raise typer.Exit(1)
+
+
+def _is_not_found(err: Exception) -> bool:
+    code = getattr(err, "status_code", None) or getattr(getattr(err, "response", None), "status_code", None)
+    return code == 404 or "404" in str(err) or "not found" in str(err).lower()
+
+
 @app.command()
 def main(id: str = typer.Argument(..., help="Fully-qualified ID of the entity")):
     """
     Show a Hub entity as pretty JSON.
     """
-    client = client_from_config(load_config())
-    ent = client.entity(id)
+    from .resolution import _is_catalog_uid, _is_dns_or_conn_failure, resolve_fqid
+
+    cfg = load_config()
+    client = client_from_config(cfg)
+    try:
+        ent = client.entity(id)
+    except Exception as first:
+        if _is_dns_or_conn_failure(first):
+            _unreachable(cfg, first)
+        if not _is_not_found(first):
+            error(f"lookup of '{id}' failed: {first}")
+            raise typer.Exit(1)
+        # Not an entity id as given: try it as a catalog name (no install, read-only).
+        if _is_catalog_uid(id):
+            _missing(id, first)
+        try:
+            fqid = resolve_fqid(client, cfg, id).fqid
+        except Exception as e:
+            if _is_dns_or_conn_failure(e):
+                _unreachable(cfg, e)
+            if isinstance(e, ValueError):  # the resolver found no matching entry
+                _missing(id, first)
+            error(f"lookup of '{id}' failed: {e}")
+            raise typer.Exit(1)
+        try:
+            ent = client.entity(fqid)
+        except Exception as e:
+            if _is_dns_or_conn_failure(e):
+                _unreachable(cfg, e)
+            if _is_not_found(e):
+                _missing(id, e)
+            error(f"lookup of '{fqid}' failed: {e}")
+            raise typer.Exit(1)
     typer.echo(_to_pretty_json(ent))

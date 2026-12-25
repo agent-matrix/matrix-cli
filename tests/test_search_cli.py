@@ -85,10 +85,7 @@ def test_cli_json_flag_outputs_raw_json(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_cli_handles_matrix_error(monkeypatch: pytest.MonkeyPatch):
-    """
-    With the new graceful-degrade behavior, non-JSON mode should NOT fail the process.
-    It should warn and print '0 results.' with exit code 0.
-    """
+    """A failed request exits nonzero and is not reported as an empty result."""
     mod = import_search_module()
 
     err = FakeMatrixError(500, "boom")
@@ -96,7 +93,35 @@ def test_cli_handles_matrix_error(monkeypatch: pytest.MonkeyPatch):
 
     runner = CliRunner()
     result = runner.invoke(mod.app, ["Hello"])
-    # New behavior: exit 0 in human mode (non-JSON), warn, and show '0 results.'
-    assert result.exit_code == 0, result.stdout
-    assert "search failed" in result.stdout.lower()
-    assert "0 results" in result.stdout.lower()
+    assert result.exit_code == 1, result.output
+    assert "search failed" in result.output.lower()
+    assert "0 results" not in result.output.lower()
+    assert "remotes ingest" not in result.output.lower()
+
+
+DNS = ConnectionError(
+    "HTTPSConnectionPool(host='nonexistent-host.invalid', port=443): Max retries exceeded "
+    "with url: /catalog/search (Caused by NameResolutionError: [Errno -2] Name or service not known)"
+)
+
+
+@pytest.mark.parametrize("args", [["github mcp"], ["github mcp", "--json"]])
+def test_cli_transport_error_exits_2_without_import_tip(monkeypatch: pytest.MonkeyPatch, args):
+    mod = import_search_module()
+    mod.client_from_config = lambda cfg: FakeClient(DNS)  # type: ignore[attr-defined]
+    monkeypatch.setenv("MATRIX_HUB_BASE", "https://nonexistent-host.invalid")
+
+    result = CliRunner().invoke(mod.app, args + ["--retries", "0"])
+    out = result.output.lower()
+    assert result.exit_code == 2, result.output
+    assert "could not reach the matrix hub" in out
+    assert "0 results" not in out
+    assert "remotes ingest" not in out
+
+
+def test_cli_valid_empty_search_still_exits_0(monkeypatch: pytest.MonkeyPatch):
+    mod = import_search_module()
+    mod.client_from_config = lambda cfg: FakeClient({"items": [], "total": 0})  # type: ignore[attr-defined]
+    result = CliRunner().invoke(mod.app, ["zzzz-no-such-thing"])
+    assert result.exit_code == 0, result.output
+    assert "0 results" in result.output.lower()

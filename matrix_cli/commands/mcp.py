@@ -237,7 +237,7 @@ def _row_to_dict(row: Any) -> Dict[str, Any]:
     if isinstance(row, dict):
         return row
     d: Dict[str, Any] = {}
-    for key in ("alias", "pid", "port", "started_at", "target", "host"):
+    for key in ("alias", "pid", "port", "started_at", "target", "host", "url"):
         d[key] = getattr(row, key, None)
     return d
 
@@ -379,6 +379,10 @@ def _final_url_from_inputs(
                 f"Could not auto-discover port for alias '{alias}'. Provide --port or use --url.{hint} "
                 f"Running aliases: {running}"
             )
+
+        # A connector has no port: its lock holds the server's complete URL.
+        if not port and row.get("url"):
+            return str(row["url"]), row
 
         # port: prefer explicit CLI, else runtime row
         p = port or row.get("port")
@@ -595,14 +599,9 @@ async def _probe_async(
 
     # Select transport with lazy import so SSE use doesn't force 'websockets'
     if _is_http_like(url):
-        try:
-            from mcp.client.sse import sse_client
-        except Exception as e:
-            return {
-                "ok": False,
-                "reason": f"SSE transport unavailable: {e}. Try: pip install mcp",
-            }
-        transport_ctx = sse_client(url, timeout=timeout)
+        from ..util.mcp_transport import http_transport
+
+        transport_ctx = http_transport(url, timeout=timeout)
 
     elif _is_ws_like(url):
         try:

@@ -313,7 +313,7 @@ def main(
         from mcp import ClientSession
 
         if _is_http_like(final_url):
-            from mcp.client.sse import sse_client as _transport_ctx  # type: ignore
+            from ..util.mcp_transport import http_transport as _transport_ctx
         elif _is_ws_like(final_url):
             from mcp.client.websocket import websocket_client as _transport_ctx  # type: ignore
         else:
