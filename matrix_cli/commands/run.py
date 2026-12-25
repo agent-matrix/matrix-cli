@@ -305,6 +305,14 @@ def main(
         error("Alias record is corrupt and missing a target path.")
         raise typer.Exit(1)
 
+    runner = _load_runner_json(target)
+    if isinstance(runner, dict) and runner.get("type") == "stdio":
+        from .install import show_client_config
+
+        error(f"'{alias}' talks over stdin/stdout: your MCP client starts it, not `matrix run`.")
+        show_client_config(alias, runner)
+        raise typer.Exit(2)
+
     try:
         lock = runtime.start(target, alias=alias, port=port)
     except Exception as e:
@@ -328,6 +336,13 @@ def main(
         else:
             # Extremely rare, but avoids 'http://127.0.0.1:None'
             base_url = f"http://{host}"
+
+    if connector_url and isinstance(runner, dict) and runner.get("transport") in ("sse", "streamable-http"):
+        # A catalog remote: the URL is complete, nothing may be appended.
+        success(f"Connected '{alias}' to {connector_url}")
+        info(f"• List its tools:  matrix mcp probe --alias {alias}")
+        info(f"• Call a tool:     matrix mcp call <tool> --alias {alias} --args '{{}}'")
+        return
 
     # Health URL (best-effort)
     health_url = (

@@ -17,7 +17,7 @@ import typer
 
 from ..config import client_from_config, load_config, target_for
 from ..util.console import error, info, success, warn
-from .resolution import resolve_fqid  # existing resolver (kept)
+from .resolution import _COMMUNITY_UID, _is_catalog_uid, resolve_fqid
 
 app = typer.Typer(
     help="Install a component locally",
@@ -573,6 +573,46 @@ def _load_runner_direct(target_path: Path) -> Dict[str, Any]:
     return {}
 
 
+# ------------------------- Catalog entries -------------------------
+
+
+def _is_catalog_entry(fqid: str) -> bool:
+    # Registry entries ('mcp.<slug>…@<version>') and community ones ('<slug>@<version>').
+    return _is_catalog_uid(fqid) or bool(_COMMUNITY_UID.match(fqid))
+
+
+def _install_from_catalog(fqid: str, *, target: str) -> Dict[str, Any]:
+    """Install a catalog entry from its published manifest (no Hub write, no code run)."""
+    from matrix_sdk.catalog import install_entry
+
+    tgt_path = Path(target).expanduser().resolve()
+    _ensure_local_writable(tgt_path)
+    return install_entry(fqid, tgt_path)
+
+
+def client_config(alias: str, runner: Dict[str, Any]) -> Dict[str, Any]:
+    """The `mcpServers` entry MCP clients need for this runner."""
+    if runner.get("type") == "stdio":
+        command = list(runner["process"]["command"])
+        entry: Dict[str, Any] = {"command": command[0], "args": command[1:]}
+        env = dict(runner["process"].get("env") or {})
+        env.update({k: env.get(k) or f"<{k}>" for k in runner.get("required_env") or []})
+        if env:
+            entry["env"] = env
+    else:
+        entry = {"type": "sse" if runner.get("transport") == "sse" else "http", "url": runner["url"]}
+        if runner.get("required_headers"):
+            entry["headers"] = {k: f"<{k}>" for k in runner["required_headers"]}
+    return {"mcpServers": {alias: entry}}
+
+
+def show_client_config(alias: str, runner: Dict[str, Any]) -> None:
+    info("Add this to your MCP client's configuration:")
+    typer.echo(json.dumps(client_config(alias, runner), indent=2))
+    for name in runner.get("required_args") or []:
+        warn(f"This server also needs the argument: {name}")
+
+
 # ------------------------- Inline manifest helpers -------------------------
 
 
@@ -1001,7 +1041,11 @@ def main(
 
     # Alias & target
     alias = alias or suggest_alias(fqid)
-    target = target or target_for(fqid, alias=alias, cfg=cfg)
+    try:
+        target = target or target_for(fqid, alias=alias, cfg=cfg)
+    except ValueError as e:
+        error(f"Install failed: {e}")
+        raise typer.Exit(10)
 
     store = AliasStore()
     existing = store.get(alias)
@@ -1015,6 +1059,7 @@ def main(
             raise typer.Exit(3)
 
     info(f"Installing {fqid} → {target}")
+    runner: Dict[str, Any] = {}
 
     # Primary path: inline manifest when provided; else default safe-plan path
     try:
@@ -1064,6 +1109,8 @@ def main(
                         raise
                 else:
                     raise
+        elif _is_catalog_entry(fqid) and not (runner_url or repo_url):
+            runner = _install_from_catalog(fqid, target=target)
         else:
             try:
                 _build_via_safe_plan(
@@ -1118,4 +1165,7 @@ def main(
         warn(f"Install succeeded but failed to persist alias mapping: {e}")
     success(f"installed {fqid}")
     info(f"→ {target}")
-    info(f"Next: matrix run {alias}")
+    if runner:
+        show_client_config(alias, runner)
+    if runner.get("type") != "stdio":
+        info(f"Next: matrix run {alias}")
