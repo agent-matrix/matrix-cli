@@ -80,21 +80,22 @@ def _mock_dependencies(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 # ---
 
 def test_cli_handles_errors_gracefully(monkeypatch: pytest.MonkeyPatch):
-    """
-    Verifies that the CLI handles network errors gracefully and exits with code 2.
-    The assertion now checks for the specific mocked error message.
-    """
+    """A network error is reported in words and exits with code 2, not with a traceback."""
     mod = import_search_module()
-    runner = CliRunner()
-    app = mod.app
-
-    mcp_client_mock = sys.modules["mcp"]
-    mcp_client_mock.ClientSession.return_value.__aenter__.return_value.search_catalog.side_effect = Exception(
+    config_mock = sys.modules["matrix_cli.config"]
+    config_mock.load_config.return_value = SimpleNamespace(
+        hub_base="https://hub.example", token=None
+    )
+    config_mock.client_from_config.return_value.search.side_effect = ConnectionError(
         "Mocked network error"
     )
 
-    # The key is to add catch_exceptions=False here so pytest.raises can catch the error.
-    runner.invoke(app, ["main", "some-query"], catch_exceptions=False)
+    result = CliRunner().invoke(
+        mod.app, ["some", "query", "--retries", "0"], catch_exceptions=False
+    )
+    assert result.exit_code == 2
+    config_mock.client_from_config.return_value.search.assert_called_once()
+    assert config_mock.client_from_config.return_value.search.call_args.kwargs["q"] == "some query"
 
 
 def test_cli_handles_no_token_gracefully(monkeypatch: pytest.MonkeyPatch):

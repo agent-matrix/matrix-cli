@@ -8,7 +8,7 @@
 [![Docs (MkDocs)](https://img.shields.io/badge/docs-mkdocs-blue?logo=mkdocs)](https://agent-matrix.github.io/matrix-cli/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](./LICENSE) <a href="https://github.com/agent-matrix/matrix-hub"><img src="https://img.shields.io/badge/Powered%20by-matrix--hub-brightgreen" alt="Powered by matrix-hub"></a>
 
-> Requires **Python 3.11 or 3.12**. matrix-cli 0.1.9 is released with **matrix-python-sdk 0.1.13**, which declares `>=3.11,<3.13`, so pip refuses to install it on Python 3.13. On a machine whose default is 3.13, pick an interpreter explicitly: `pipx install --python python3.12 matrix-cli`.
+> Requires **Python 3.11 or 3.12**. matrix-cli 0.1.10 is released with **matrix-python-sdk 0.1.13**, which declares `>=3.11,<3.13`, so pip refuses to install it on Python 3.13. On a machine whose default is 3.13, pick an interpreter explicitly: `pipx install --python python3.12 matrix-cli`.
 
 ---
 
@@ -182,8 +182,8 @@ home     = "~/.matrix"
 matrix --version
 matrix version
 
-# Search (includes pending by default)
-matrix search "hello"
+# Search (includes pending by default; quotes are optional)
+matrix search Microsoft Learn
 
 # Filtered search
 matrix search "hello" --type mcp_server --limit 5

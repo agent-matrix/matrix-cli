@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-30
+
+### Added
+
+- `matrix search` accepts several words without quotes: `matrix search Microsoft Learn`. Quotes still work.
+
 ## [0.1.9] - 2026-12-25
 
 Needs matrix-python-sdk 0.1.13.

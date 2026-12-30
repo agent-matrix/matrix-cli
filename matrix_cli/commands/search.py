@@ -225,7 +225,11 @@ def _stable_prioritize(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------------------
 @app.command()
 def main(
-    query: str = typer.Argument(..., help="Search query (or an exact id with --exact)"),
+    words: List[str] = typer.Argument(
+        ...,
+        metavar="QUERY...",
+        help="What to search for; quotes are optional (or an exact id with --exact)",
+    ),
     type: str | None = typer.Option(  # noqa: A002
         "any", "--type", help="Filter by entity type (agent|tool|mcp_server|any)"
     ),
@@ -276,6 +280,7 @@ def main(
       • Output presentation prioritizes mcp_server results (no extra queries).
       • If results exist, show a one-line install hint for the top mcp_server item.
     """
+    query = " ".join(words)
     cfg = load_config()
     client = client_from_config(cfg)
     hub_is_public = _is_default_public_hub(cfg.hub_base)

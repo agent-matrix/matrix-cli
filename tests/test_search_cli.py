@@ -125,3 +125,35 @@ def test_cli_valid_empty_search_still_exits_0(monkeypatch: pytest.MonkeyPatch):
     result = CliRunner().invoke(mod.app, ["zzzz-no-such-thing"])
     assert result.exit_code == 0, result.output
     assert "0 results" in result.output.lower()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["Microsoft Learn"],
+        ["Microsoft", "Learn"],
+        ["Microsoft", "Learn", "--limit", "3"],
+        ["--limit", "3", "Microsoft", "Learn"],
+        ["Microsoft", "--limit", "3", "Learn"],
+    ],
+)
+def test_search_words_need_no_quotes(monkeypatch, args):
+    """Through the real `matrix` command: the words are one query, wherever the options stand."""
+    from matrix_cli.__main__ import app
+
+    main = next(c for c in app.registered_commands if c.name == "search").callback
+    monkeypatch.setitem(
+        main.__globals__, "client_from_config", lambda cfg: FakeClient({"items": []})
+    )
+
+    result = CliRunner().invoke(app, ["search", *args, "--json"])
+    assert result.exit_code == 0, result.output
+    params = json.loads(result.stdout)["__params__"]
+    assert params["q"] == "Microsoft Learn"
+    assert params["limit"] == (3 if "--limit" in args else 5)
+
+
+def test_search_without_words_is_still_an_error():
+    from matrix_cli.__main__ import app
+
+    assert CliRunner().invoke(app, ["search"]).exit_code == 2

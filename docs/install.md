@@ -44,5 +44,5 @@ If you built local wheels (e.g. the SDK: `matrix-python-sdk-0.1.13`), install th
 
 ```bash
 pip install /path/to/wheelhouse/matrix_python_sdk-0.1.13-py3-none-any.whl
-pip install matrix-cli==0.1.9
+pip install matrix-cli==0.1.10
 ```
