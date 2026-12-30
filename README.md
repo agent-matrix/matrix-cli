@@ -189,19 +189,19 @@ matrix search "hello"
 matrix search "hello" --type mcp_server --limit 5
 
 # Install (short name resolves to mcp_server:<name>@<latest>)
-matrix install hello-sse-server --alias hello-sse-server
+matrix install com.stripe/mcp --alias stripe
 
 # Run and interact
-matrix run hello-sse-server
-matrix do hello-sse-server "What is Matrix CLI?"
+matrix run stripe
+matrix do <alias> "What is Matrix CLI?"   # any running agent or server
 
 # Inspect
 matrix ps                                # shows URL column
-matrix logs hello-sse-server -f
-matrix stop hello-sse-server
+matrix logs stripe
+matrix stop stripe
 
-# Show raw details
-matrix show mcp_server:hello-sse-server@0.1.0
+# Show raw details (use an id from the search results)
+matrix show <id>
 
 # Hub health (human / JSON for CI)
 matrix connection
@@ -259,13 +259,13 @@ Examples:
 
 ```bash
 # Short name; alias is optional (auto-suggested if omitted)
-matrix install hello-sse-server --alias hello-sse-server
+matrix install com.stripe/mcp --alias stripe
 
 # Specific version
-matrix install mcp_server:hello-sse-server@0.1.0
+matrix install com.stripe/mcp@0.2.4 --alias stripe
 
 # Custom target
-matrix install hello-sse-server --target ~/.matrix/runners/hello-sse-server/0.1.0
+matrix install com.stripe/mcp --alias stripe --target ~/.matrix/runners/stripe/custom
 ```
 
 ---
@@ -325,22 +325,22 @@ Probe and call tools on MCP servers.
 
 ```bash
 # Probe by alias (auto-discovers port; infers endpoint)
-matrix mcp probe --alias hello-sse-server
+matrix mcp probe --alias <alias>
 
 # Or probe by full SSE URL
 matrix mcp probe --url http://127.0.0.1:52305/messages/
 
 # Call a tool (optional args as JSON)
-matrix mcp call hello --alias hello-sse-server --args '{}'
+matrix mcp call <tool> --alias <alias> --args '{}'
 
 # JSON mode for scripts
-matrix mcp probe --alias hello-sse-server --json
+matrix mcp probe --alias <alias> --json
 ```
 
 Notes:
 
 * SSE works with `mcp>=1.13.1` (installed via the `mcp` extra).
-* WebSocket URLs (`ws://`/`wss://`) require the `websockets` package.
+* WebSocket URLs (`ws://`/`wss://`) are supported too; the `mcp` extra installs `websockets`.
 * If a call fails, the CLI helps by listing tools and tolerates `/sse` vs `/messages/` endpoints.
 
 ---
@@ -406,7 +406,7 @@ Remove one or many aliases, and optionally purge local files.
 
 ```bash
 # Uninstall one alias (keeps files by default)
-matrix uninstall hello-sse-server
+matrix uninstall stripe
 
 # Uninstall several and also delete files (safe paths only)
 matrix uninstall hello-a hello-b --purge
