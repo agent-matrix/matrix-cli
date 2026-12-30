@@ -74,7 +74,7 @@ matrix do watsonx-chat "List three famous landmarks in Genoa"
 ### 2) Using TARGET positional instead of --alias
 
 ```bash
-matrix do hello-sse-server "Say hello to Genoa"
+matrix do <alias> "Say hello to Genoa"
 ```
 
 ### 3) Explicit URL (note the trailing slash)

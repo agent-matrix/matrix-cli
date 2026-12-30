@@ -19,30 +19,35 @@ matrix search "vector" --mode hybrid --with-snippets --limit 3
 ## 3) Install safely
 
 ```bash
-matrix install hello-sse-server --alias hello-sse-server --force --no-prompt
+matrix install com.stripe/mcp --alias stripe
 ```
 
 ## 4) Run + inspect
 
 ```bash
-matrix run hello-sse-server
-matrix ps                # URL column shows host:port and endpoint
-matrix logs hello-sse-server -f
+matrix run stripe
+matrix ps                # what is running, and where
+matrix logs stripe       # output of servers that run on your machine
 ```
 
 ## 5) MCP probe & call
 
+Install the extra once: `pip install "matrix-cli[mcp]"`.
+
 ### By alias (auto‑discovers URL/endpoint)
 
+Replace `<alias>` with the alias of a running server and `<tool>` with a name listed by `probe`.
+A server hosted by its publisher may ask for an account.
+
 ```bash
-matrix mcp probe --alias hello-sse-server
+matrix mcp probe --alias <alias>
 
 # Common input forms (pick one):
-matrix mcp call hello --alias hello-sse-server --text "Say hello to Genoa"
-matrix mcp call hello --alias hello-sse-server --kv name=world
-matrix mcp call hello --alias hello-sse-server --args '{"name":"world"}'
+matrix mcp call <tool> --alias <alias> --text "Say hello to Genoa"
+matrix mcp call <tool> --alias <alias> --kv name=world
+matrix mcp call <tool> --alias <alias> --args '{"name":"world"}'
 # from stdin
-echo '{"name":"world"}' | matrix mcp call hello --alias hello-sse-server --args @-
+echo '{"name":"world"}' | matrix mcp call <tool> --alias <alias> --args @-
 ```
 
 ### By explicit URL
@@ -63,6 +68,6 @@ matrix mcp call hello --url http://127.0.0.1:41481/sse/ --args '{"name":"world"}
 ## 6) Stop & uninstall
 
 ```bash
-matrix stop hello-sse-server
-matrix uninstall hello-sse-server --yes
+matrix stop stripe
+matrix uninstall stripe --yes
 ```

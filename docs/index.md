@@ -1,6 +1,6 @@
 <!-- docs/index.md -->
 
-# Matrix CLI (v0.1.3)
+# Matrix CLI
 
 > **MatrixHub** is building the *pip of agents & MCP servers* — search, install, run, and connect.
 >
@@ -29,24 +29,22 @@
 
 ```bash
 # 1) Find a server
-matrix search hello --type mcp_server --limit 3
+matrix search stripe --type mcp_server --limit 3
 
-# 2) Install with an alias
-matrix install hello-sse-server --alias hello-sse-server --force --no-prompt
+# 2) Install it by its catalog id, with an alias
+matrix install com.stripe/mcp --alias stripe
 
 # 3) Run & inspect
-matrix run hello-sse-server
+matrix run stripe
 matrix ps
-matrix logs hello-sse-server -f
 
-# 4) MCP
-matrix mcp probe --alias hello-sse-server
-matrix mcp call hello --alias hello-sse-server --args '{}'
-
-# 5) Cleanup
-matrix stop hello-sse-server
-matrix uninstall hello-sse-server --yes
+# 4) Clean up
+matrix stop stripe
+matrix uninstall stripe --yes
 ```
+
+This server is hosted by its publisher, so `run` connects to it instead of starting a
+process on your machine. Listing or calling its tools needs an account with the publisher.
 
 ---
 
