@@ -189,16 +189,16 @@ matrix search "hello"
 matrix search "hello" --type mcp_server --limit 5
 
 # Install (short name resolves to mcp_server:<name>@<latest>)
-matrix install com.stripe/mcp --alias stripe
+matrix install "Microsoft Learn MCP" --alias learn
 
 # Run and interact
-matrix run stripe
-matrix do <alias> "What is Matrix CLI?"   # any running agent or server
+matrix run learn
+matrix do learn "What is Azure Functions?"
 
 # Inspect
 matrix ps                                # shows URL column
-matrix logs stripe
-matrix stop stripe
+matrix logs learn
+matrix stop learn
 
 # Show raw details (use an id from the search results)
 matrix show <id>
@@ -259,13 +259,13 @@ Examples:
 
 ```bash
 # Short name; alias is optional (auto-suggested if omitted)
-matrix install com.stripe/mcp --alias stripe
+matrix install "Microsoft Learn MCP" --alias learn
 
-# Specific version
-matrix install com.stripe/mcp@0.2.4 --alias stripe
+# Exact version, by its id from the search results
+matrix install mcp.com-microsoft-microsoft-learn-mcp.sse.9304ab9c7b@1.0.0 --alias learn
 
 # Custom target
-matrix install com.stripe/mcp --alias stripe --target ~/.matrix/runners/stripe/custom
+matrix install "Microsoft Learn MCP" --alias learn --target ~/.matrix/runners/learn/custom
 ```
 
 ---
@@ -406,7 +406,7 @@ Remove one or many aliases, and optionally purge local files.
 
 ```bash
 # Uninstall one alias (keeps files by default)
-matrix uninstall stripe
+matrix uninstall learn
 
 # Uninstall several and also delete files (safe paths only)
 matrix uninstall hello-a hello-b --purge

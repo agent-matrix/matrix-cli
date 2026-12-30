@@ -19,15 +19,15 @@ matrix search "vector" --mode hybrid --with-snippets --limit 3
 ## 3) Install safely
 
 ```bash
-matrix install com.stripe/mcp --alias stripe
+matrix install "Microsoft Learn MCP" --alias learn
 ```
 
 ## 4) Run + inspect
 
 ```bash
-matrix run stripe
+matrix run learn
 matrix ps                # what is running, and where
-matrix logs stripe       # output of servers that run on your machine
+matrix logs learn       # output of servers that run on your machine
 ```
 
 ## 5) MCP probe & call
@@ -68,6 +68,6 @@ matrix mcp call hello --url http://127.0.0.1:41481/sse/ --args '{"name":"world"}
 ## 6) Stop & uninstall
 
 ```bash
-matrix stop stripe
-matrix uninstall stripe --yes
+matrix stop learn
+matrix uninstall learn --yes
 ```

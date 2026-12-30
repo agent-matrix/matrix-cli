@@ -29,22 +29,23 @@
 
 ```bash
 # 1) Find a server
-matrix search stripe --type mcp_server --limit 3
+matrix search "microsoft learn" --limit 3
 
-# 2) Install it by its catalog id, with an alias
-matrix install com.stripe/mcp --alias stripe
+# 2) Install it by its name or catalog id, with an alias
+matrix install "Microsoft Learn MCP" --alias learn
 
-# 3) Run & inspect
-matrix run stripe
-matrix ps
+# 3) Connect to it and ask a question (no account needed)
+matrix run learn
+matrix do learn "What is Azure Functions?"
 
 # 4) Clean up
-matrix stop stripe
-matrix uninstall stripe --yes
+matrix stop learn
+matrix uninstall learn --yes
 ```
 
+`matrix do` and `matrix mcp` need the extra: `pipx install "matrix-cli[mcp]"`.
 This server is hosted by its publisher, so `run` connects to it instead of starting a
-process on your machine. Listing or calling its tools needs an account with the publisher.
+process on your machine.
 
 ---
 

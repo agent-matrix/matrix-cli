@@ -1,0 +1,31 @@
+name: Documented example
+
+# Installs the published CLI from PyPI and runs the example shown on
+# www.matrixhub.io, so we notice when it stops working for new users.
+on:
+  schedule:
+    - cron: "23 7 * * 2" # Tuesdays, after Monday's catalog sync and import
+  workflow_dispatch:
+  pull_request:
+    paths: [scripts/check_docs_example.sh, .github/workflows/docs-example.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pipx install --python "$(which python)" "matrix-cli[mcp]"
+      - name: Run the example (one retry, for network hiccups)
+        run: scripts/check_docs_example.sh || { sleep 60; scripts/check_docs_example.sh; }
