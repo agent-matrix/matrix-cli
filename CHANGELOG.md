@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `matrix first-call` reviews a pinned local hello fixture, installs it in a temporary home and reports a separately requested stdio probe and cleanup. Existing aliases are untouched.
+
 ## [0.1.10] - 2026-12-30
 
 ### Added
