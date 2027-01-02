@@ -59,6 +59,7 @@ if len(sys.argv) > 1 and sys.argv[1] in {"do", "help", "chat"}:
 from .commands import (
     alias as cmd_alias,
     doctor as cmd_doctor,
+    first_call as cmd_first_call,
     handle_url as cmd_handle_url,
     install as cmd_install,
     link as cmd_link,
@@ -84,6 +85,7 @@ app = typer.Typer(
 
 # Core workflow commands (bind functions directly for clean parsing)
 app.command("install")(cmd_install.main)
+app.command("first-call")(cmd_first_call.main)
 app.command("run")(cmd_run.main)
 app.command("ps")(cmd_ps.main)
 app.command("logs")(cmd_logs.main)
